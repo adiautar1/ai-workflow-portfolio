@@ -1,0 +1,183 @@
+{
+  "name": "4. Documentcontrole (PDF)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Document controleren",
+        "formDescription": "Upload een PDF (bijv. factuur). Je krijgt de controle per mail.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Document",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Soort document",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Factuur"
+                  },
+                  {
+                    "option": "Contract"
+                  },
+                  {
+                    "option": "Anders"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Ontvangen. De controle komt per mail."
+            }
+          }
+        }
+      },
+      "name": "Uploadformulier",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "documentcontrole-adi-agency",
+      "id": "3143b983-1d44-4c81-bfa2-5c972f96a42a"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "Document",
+        "options": {}
+      },
+      "name": "Tekst uit PDF halen",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ],
+      "id": "8a705af5-28c2-4e79-bca5-70a3fab87c64"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1200, system: 'Je controleert een document voor een Nederlands mkb-bedrijf. Bij een factuur check je: bedrijfsnaam en adres leverancier, KvK-nummer, btw-nummer, factuurnummer, factuurdatum, omschrijving, bedrag excl. btw, btw-bedrag en -percentage, totaal, en of de som klopt. Bij een contract: partijen, datum, looptijd, opzegtermijn, bedragen, handtekeningen. Geef per punt: OK, ONTBREEKT of TWIJFEL, met korte uitleg. Sluit af met een eindoordeel: GOEDGEKEURD of HANDMATIG CONTROLEREN. Bij twijfel altijd HANDMATIG CONTROLEREN. Verzin niets.', messages: [ { role: 'user', content: 'Soort: ' + $('Uploadformulier').item.json['Soort document'] + '\\n\\nTekst:\\n' + ($json.text || '').slice(0, 15000) } ] }) }}",
+        "options": {}
+      },
+      "name": "Claude controleert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "19f15162-2719-4a5f-811e-3df816e2005c"
+    },
+    {
+      "parameters": {
+        "sendTo": "jij@voorbeeld.nl",
+        "subject": "={{ 'Documentcontrole: ' + $('Uploadformulier').item.json['Soort document'] }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Uitslag mailen",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        0
+      ],
+      "id": "7687a25d-e151-46a3-abbc-237df5f54381",
+      "webhookId": "10f7f9ca-c820-4e74-ab9a-348bb84451aa"
+    },
+    {
+      "id": "6e982975-bf44-4139-9828-170618fd56a7",
+      "name": "Mooie mail maken",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        180
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');\nconst C={OK:'#16a34a',TWIJFEL:'#d97706',ONTBREEKT:'#dc2626',FOUT:'#dc2626',HOOG:'#dc2626',MIDDEL:'#d97706',LAAG:'#16a34a'};\nconst badge=m=>'<span style=\"background:'+C[m.toUpperCase()]+';color:#fff;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700\">'+m+'</span>';\nconst inl=s=>esc(s).replace(/\\*\\*(.+?)\\*\\*/g,'<b>$1</b>').replace(/\\b(OK|TWIJFEL|ONTBREEKT|FOUT)\\b/g,badge);\nfunction md(t){let h='',tb=null,ul=false;const fl=()=>{if(tb){h+='<table style=\"width:100%;border-collapse:collapse;font-size:14px;margin:12px 0\">'+tb.map((r,i)=>'<tr>'+r.map(c=>i?'<td style=\"padding:8px;border-bottom:1px solid #e5e9f2;vertical-align:top\">'+inl(c)+'</td>':'<th style=\"padding:8px;text-align:left;background:#eef3fb;color:#0a1730\">'+inl(c)+'</th>').join('')+'</tr>').join('')+'</table>';tb=null}if(ul){h+='</ul>';ul=false}};\nfor(const raw of String(t).split('\\n')){const l=raw.trim();if(l.startsWith('|')){if(/^\\|[\\s|:-]+\\|$/.test(l))continue;(tb=tb||[]).push(l.slice(1,-1).split('|').map(c=>c.trim()));continue}if(tb)fl();\nif(/^- /.test(l)){if(!ul){h+='<ul>';ul=true}h+='<li>'+inl(l.slice(2))+'</li>';continue}if(ul)fl();\nif(l.startsWith('## '))h+='<h3 style=\"color:#0a1730;background:#eef3fb;padding:10px 14px;border-left:4px solid #5aa2ff;border-radius:6px\">'+inl(l.slice(3))+'</h3>';else if(l.startsWith('# '))h+='<h2 style=\"color:#0a1730;margin:0 0 8px\">'+inl(l.slice(2))+'</h2>';else if(l)h+='<p>'+inl(l)+'</p>'}fl();return h}\nconst wrap=(title,body)=>'<div style=\"font-family:Arial,sans-serif;background:#f4f7fc;padding:24px\"><div style=\"max-width:680px;margin:auto;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #e5e9f2\"><div style=\"background:linear-gradient(135deg,#0a1730,#163266);color:#fff;padding:20px 24px\"><div style=\"font-size:12px;letter-spacing:.5px;color:#9fc4ff\">ADI AGENCY · AI-AUTOMATISERING</div><div style=\"font-size:20px;font-weight:700;margin-top:4px\">'+title+'</div></div><div style=\"padding:20px 24px;color:#1f2937;line-height:1.55\">'+body+'</div><div style=\"padding:12px 24px;background:#f4f7fc;color:#6b7280;font-size:12px\">Automatisch gemaakt met n8n + Claude</div></div></div>';\nconst t=(($json.content||[]).find(c=>c.type==='text')||{}).text||'';return {json:{...$json,html:wrap('Documentcontrole',md(t))}};"
+      }
+    }
+  ],
+  "connections": {
+    "Uploadformulier": {
+      "main": [
+        [
+          {
+            "node": "Tekst uit PDF halen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tekst uit PDF halen": {
+      "main": [
+        [
+          {
+            "node": "Claude controleert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude controleert": {
+      "main": [
+        [
+          {
+            "node": "Mooie mail maken",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mooie mail maken": {
+      "main": [
+        [
+          {
+            "node": "Uitslag mailen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

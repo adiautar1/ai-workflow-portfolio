@@ -1,0 +1,223 @@
+{
+  "name": "3. Offerte voorbereiden (met goedkeuring)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Offerte maken",
+        "formDescription": "Intern formulier: vul de klantgegevens in, Claude maakt een concept-offerte.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Klantnaam",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "E-mail klant",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Wat wil de klant?",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Offerteformulier",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "offerte-adi-agency",
+      "id": "33b2f045-049c-4a80-aa1b-d2c8fc487dd2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// PAS HIER JE PRIJZEN AAN. Claude mag alleen deze gebruiken.\nconst prijslijst = [\n  { product: 'Procesanalyse (nulmeting)', prijs: 450, eenheid: 'eenmalig' },\n  { product: 'AI-workflow bouwen (per workflow)', prijs: 1250, eenheid: 'eenmalig' },\n  { product: 'Koppeling met extra systeem', prijs: 350, eenheid: 'per koppeling' },\n  { product: 'Onderhoud en monitoring', prijs: 95, eenheid: 'per maand' }\n];\nreturn [{ json: { ...$json, prijslijst } }];"
+      },
+      "name": "Prijslijst",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "5ee34664-c23c-48e2-bc71-12e9d47cca07"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1500, system: 'Je maakt een concept-offerte voor Adi Agency. Gebruik ALLEEN producten en prijzen uit de prijslijst; verzin nooit een prijs. Past iets niet in de prijslijst, zet het onder \"Nog te bepalen\". Bedragen excl. btw. Schrijf in het Nederlands een korte offerte-mail aan de klant: aanhef, korte samenvatting van de vraag, tabel als tekst met regels (product, aantal, prijs), totaal eenmalig en totaal per maand, geldigheid 30 dagen, afsluiting: Met vriendelijke groet, Adi - Adi Agency.', messages: [ { role: 'user', content: 'Prijslijst: ' + JSON.stringify($json.prijslijst) + '\\nKlant: ' + $json['Klantnaam'] + '\\nVraag: ' + $json['Wat wil de klant?'] } ] }) }}",
+        "options": {}
+      },
+      "name": "Claude maakt offerte",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "acdd8813-3579-4627-9dbe-eb999cbc493c"
+    },
+    {
+      "parameters": {
+        "jsCode": "const f = $('Offerteformulier').item.json;\nreturn [{ json: { klant: f['Klantnaam'], email: f['E-mail klant'], offerte: ($json.content.find(c => c.type === 'text') || {}).text } }];"
+      },
+      "name": "Offerte klaarzetten",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ],
+      "id": "92bae1a0-bf6f-4609-bd02-1824dcc20d69"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "jij@voorbeeld.nl",
+        "subject": "={{ 'Goedkeuren: offerte voor ' + $json.klant }}",
+        "message": "={{ 'Naar: ' + $json.email + '\\n\\n' + $json.offerte }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Versturen naar klant",
+            "disapproveLabel": "Niet versturen"
+          }
+        },
+        "options": {}
+      },
+      "name": "Vraag goedkeuring",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        960,
+        0
+      ],
+      "id": "434f8c6d-1206-453b-9f10-cfa60f1de692",
+      "webhookId": "240d34f7-4e63-49b0-afc9-770834764f58"
+    },
+    {
+      "parameters": {
+        "jsCode": "if (!($json.data && $json.data.approved)) return [];\nreturn [{ json: $('Offerte klaarzetten').item.json }];"
+      },
+      "name": "Alleen bij ja",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "50fe50e4-a502-4fbc-b018-8feb29dae3ce"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "Offerte Adi Agency",
+        "emailType": "text",
+        "message": "={{ $json.offerte }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Offerte versturen",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1440,
+        0
+      ],
+      "id": "887e62a1-9b11-4551-98a0-2a626cfc3a5c",
+      "webhookId": "9070e4bc-a57a-4d76-8f85-c3eae1dd366b"
+    }
+  ],
+  "connections": {
+    "Offerteformulier": {
+      "main": [
+        [
+          {
+            "node": "Prijslijst",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prijslijst": {
+      "main": [
+        [
+          {
+            "node": "Claude maakt offerte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude maakt offerte": {
+      "main": [
+        [
+          {
+            "node": "Offerte klaarzetten",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Offerte klaarzetten": {
+      "main": [
+        [
+          {
+            "node": "Vraag goedkeuring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vraag goedkeuring": {
+      "main": [
+        [
+          {
+            "node": "Alleen bij ja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alleen bij ja": {
+      "main": [
+        [
+          {
+            "node": "Offerte versturen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
