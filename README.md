@@ -11,6 +11,7 @@ Vier workflows die terugkerend kantoorwerk overnemen. Ze zijn gebouwd in n8n met
 
 ## In deze map
 
+- `CV.md`: mijn cv en ander werk (AVR Reach, HCMS, acaexecutive.nl).
 - `workflows/`: de n8n-workflows als JSON, zonder sleutels of wachtwoorden. Te importeren in elke n8n.
 - `docs/`: een overdrachtsnotitie per workflow.
 - `evals/`: testset en evaluatiescript.
