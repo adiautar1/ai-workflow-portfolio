@@ -14,7 +14,7 @@ Ik bouw AI-workflows voor mkb-bedrijven, van het eerste gesprek tot een werkende
 - Bij een klantaanvraag zoekt de workflow de beste kandidaten en maakt hij een shortlist.
 - Elke ochtend om 07:00 krijgt het team een overzicht van certificaten die bijna verlopen.
 
-**Tamboer-workflows.** De vier voorbeelden van de vacature, gebouwd en getest. Zie de [README](README.md).
+**Mkb-workflows.** Vier workflows voor kantoorwerk (klantmail, aanvragen, offertes, documentcontrole), gebouwd en getest. Zie de [README](README.md).
 
 **Eigen tools.**
 - Factuurpiloot: hulpmiddel voor facturen.
