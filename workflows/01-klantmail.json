@@ -1,0 +1,194 @@
+{
+  "name": "1. Klantmail beantwoorden (met goedkeuring)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "INBOX",
+            "UNREAD"
+          ],
+          "q": "-from:jij@voorbeeld.nl"
+        },
+        "options": {}
+      },
+      "name": "Nieuwe mail",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "0ad8c80c-35c2-48b5-9f97-e1b4b266e66e"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 1000, system: 'Je bent de assistent van Adi Agency, een bureau voor AI-automatisering. Je leest een binnenkomende mail. Bepaal eerst de categorie: \"klantvraag\" (een echte vraag of aanvraag van een persoon), \"nieuwsbrief\" (reclame, nieuwsbrief, automatische melding) of \"overig\". Schrijf bij een klantvraag een kort, vriendelijk antwoord in dezelfde taal als de mail, ondertekend met: Met vriendelijke groet, Adi - Adi Agency. Verzin nooit prijzen, data of beloftes; schrijf dan dat je er snel op terugkomt. Antwoord ALLEEN met JSON in deze vorm: {\"categorie\": \"...\", \"antwoord\": \"...\"}', messages: [ { role: 'user', content: 'Van: ' + ($json.from?.text || '') + '\\nOnderwerp: ' + ($json.subject || '') + '\\n\\n' + ($json.text || $json.snippet || '').slice(0, 6000) } ] }) }}",
+        "options": {}
+      },
+      "name": "Claude schrijft antwoord",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "id": "f8142111-3cc7-4cbb-bf57-b02272cf146d"
+    },
+    {
+      "parameters": {
+        "jsCode": "const mail = $('Nieuwe mail').item.json;\nlet tekst = ($json.content.find(c => c.type === 'text') || {}).text.replace(/```json|```/g, '').trim();\nlet r;\ntry { r = JSON.parse(tekst); } catch (e) { return []; }\nif (r.categorie !== 'klantvraag') return [];\nreturn [{ json: { messageId: mail.id, van: mail.from?.text, onderwerp: mail.subject, origineel: (mail.text || '').slice(0, 2000), antwoord: r.antwoord } }];"
+      },
+      "name": "Alleen klantvragen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "id": "1683aafa-14d8-4f87-811e-83d34725d958"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "jij@voorbeeld.nl",
+        "subject": "={{ 'Goedkeuren: antwoord op \"' + $json.onderwerp + '\"' }}",
+        "message": "={{ 'Mail van: ' + $json.van + '\\n\\n--- Originele mail ---\\n' + $json.origineel + '\\n\\n--- Voorgesteld antwoord ---\\n' + $json.antwoord }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Versturen",
+            "disapproveLabel": "Niet versturen"
+          }
+        },
+        "options": {}
+      },
+      "name": "Vraag goedkeuring",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        0
+      ],
+      "id": "532c99ac-03d4-4e1d-80b6-a70982d15e39",
+      "webhookId": "903a73ac-5515-4a0a-861a-e4ecb73fd79c"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ok = $json.data && $json.data.approved;\nif (!ok) return [];\nreturn [{ json: $('Alleen klantvragen').item.json }];"
+      },
+      "name": "Alleen bij ja",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "id": "635e0d3e-3d91-42b3-be19-cd226ee2410d"
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $json.messageId }}",
+        "emailType": "text",
+        "message": "={{ $json.antwoord }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "name": "Antwoord versturen",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        0
+      ],
+      "id": "50adb4ef-dbb5-4a40-ab35-53e8fd7eb64f",
+      "webhookId": "15076859-8805-4f0a-adc0-bd597152f5cd"
+    }
+  ],
+  "connections": {
+    "Nieuwe mail": {
+      "main": [
+        [
+          {
+            "node": "Claude schrijft antwoord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claude schrijft antwoord": {
+      "main": [
+        [
+          {
+            "node": "Alleen klantvragen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alleen klantvragen": {
+      "main": [
+        [
+          {
+            "node": "Vraag goedkeuring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vraag goedkeuring": {
+      "main": [
+        [
+          {
+            "node": "Alleen bij ja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alleen bij ja": {
+      "main": [
+        [
+          {
+            "node": "Antwoord versturen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  }
+}
